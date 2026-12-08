@@ -4,19 +4,16 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -51,9 +48,6 @@ class GatewayRouteIntegrationTests {
         }
     }
 
-    @Autowired
-    private TestRestTemplate restTemplate;
-
     @LocalServerPort
     private int gatewayPort;
 
@@ -82,16 +76,16 @@ class GatewayRouteIntegrationTests {
 
     @Test
     void forwardsProductRequestPathQueryBodyAndCustomerBearerToken() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth("customer-test-token");
-        headers.setContentType(MediaType.APPLICATION_JSON);
         String body = "{\"name\":\"Washer\",\"serialNumber\":\"W-1\"}";
+        HttpRequest request = HttpRequest.newBuilder(URI.create(
+                        gatewayUrl("/api/products/product-1/passport?includeHistory=true")))
+                .header("Authorization", "Bearer customer-test-token")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
 
-        ResponseEntity<String> response = restTemplate.exchange(
-                gatewayUrl("/api/products/product-1/passport?includeHistory=true"),
-                HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
-
-        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        HttpResponse<String> response = send(request);
+        assertThat(response.statusCode()).isEqualTo(200);
         assertThat(forwardedPath.get()).isEqualTo("/api/products/product-1/passport?includeHistory=true");
         assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
         assertThat(forwardedBody.get()).isEqualTo(body);
@@ -99,18 +93,26 @@ class GatewayRouteIntegrationTests {
 
     @Test
     void forwardsIdentityOAuth2JwksPath() {
-        ResponseEntity<String> response = restTemplate.getForEntity(
-                gatewayUrl("/oauth2/jwks"), String.class);
-        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        HttpResponse<String> response = send(HttpRequest.newBuilder(
+                URI.create(gatewayUrl("/oauth2/jwks"))).GET().build());
+        assertThat(response.statusCode()).isEqualTo(200);
         assertThat(forwardedPath.get()).isEqualTo("/oauth2/jwks");
     }
 
     @Test
     void doesNotExposeInternalAiServiceRoutes() {
-        ResponseEntity<String> response = restTemplate.getForEntity(
-                gatewayUrl("/api/v1/lifecycle-explanations"), String.class);
-        assertThat(response.getStatusCode().value()).isEqualTo(404);
+        HttpResponse<String> response = send(HttpRequest.newBuilder(
+                URI.create(gatewayUrl("/api/v1/lifecycle-explanations"))).GET().build());
+        assertThat(response.statusCode()).isEqualTo(404);
         assertThat(forwardedPath.get()).isNull();
+    }
+
+    private HttpResponse<String> send(HttpRequest request) {
+        try {
+            return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (Exception exception) {
+            throw new AssertionError("Gateway request failed", exception);
+        }
     }
 
     private String gatewayUrl(String path) {
