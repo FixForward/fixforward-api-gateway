@@ -100,6 +100,21 @@ class GatewayRouteIntegrationTests {
     }
 
     @Test
+    void allowsConfiguredFrontendCorsPreflight() {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(gatewayUrl("/api/products")))
+                .header("Origin", "http://localhost:5173")
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "authorization,content-type")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> response = send(request);
+        assertThat(response.statusCode()).isIn(200, 204);
+        assertThat(response.headers().firstValue("Access-Control-Allow-Origin"))
+                .contains("http://localhost:5173");
+        assertThat(forwardedPath.get()).isNull();
+    }
+
+    @Test
     void doesNotExposeInternalAiServiceRoutes() {
         HttpResponse<String> response = send(HttpRequest.newBuilder(
                 URI.create(gatewayUrl("/api/v1/lifecycle-explanations"))).GET().build());
