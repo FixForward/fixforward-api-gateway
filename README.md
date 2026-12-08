@@ -35,8 +35,8 @@ The Gateway listens on port 8086 by default. Downstream destinations are configu
 | GATEWAY_PORT | 8086 |
 | IDENTITY_SERVICE_URL | http://localhost:8080 |
 | PRODUCT_SERVICE_URL | http://localhost:8082 |
-| DOCUMENT_SERVICE_URL | http://localhost:8081 |
-| REPAIR_REQUEST_SERVICE_URL | http://localhost:8083 |
+| DOCUMENT_SERVICE_URL | http://localhost:8089 |
+| REPAIR_REQUEST_SERVICE_URL | http://localhost:8081 |
 | QUOTATION_SERVICE_URL | http://localhost:8085 |
 | LIFECYCLE_SERVICE_URL | http://localhost:8087 |
 | FRONTEND_ALLOWED_ORIGINS | http://localhost:5173 |
