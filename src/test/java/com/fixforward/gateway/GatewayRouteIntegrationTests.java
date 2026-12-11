@@ -1,25 +1,33 @@
 package com.fixforward.gateway;
 
 import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = "fixforward.rate-limit.capacity=1000")
 class GatewayRouteIntegrationTests {
     private static final AtomicReference<String> forwardedPath = new AtomicReference<>();
     private static final AtomicReference<String> forwardedAuthorization = new AtomicReference<>();
@@ -51,6 +59,9 @@ class GatewayRouteIntegrationTests {
     @LocalServerPort
     private int gatewayPort;
 
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
     @DynamicPropertySource
     static void routeDestinations(DynamicPropertyRegistry registry) {
         String destination = "http://127.0.0.1:" + upstreamPort;
@@ -60,18 +71,31 @@ class GatewayRouteIntegrationTests {
         registry.add("fixforward.routes.repair", () -> destination);
         registry.add("fixforward.routes.quotation", () -> destination);
         registry.add("fixforward.routes.lifecycle", () -> destination);
+        registry.add("fixforward.routes.notification", () -> destination);
+    }
+
+    @BeforeEach
+    void resetCaptureAndConfigureValidToken() {
+        forwardedPath.set(null);
+        forwardedAuthorization.set(null);
+        forwardedBody.set(null);
+        Jwt validJwt = Jwt.withTokenValue("customer-test-token")
+            .header("alg", "RS256")
+            .subject("customer@example.com")
+            .issuer("http://localhost:8080")
+            .audience(List.of("fixforward-api"))
+            .issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(300))
+            .claim("roles", List.of("ROLE_CUSTOMER"))
+            .claim("userId", "customer-1")
+            .build();
+        when(jwtDecoder.decode("customer-test-token")).thenReturn(validJwt);
+        when(jwtDecoder.decode("invalid-token")).thenThrow(new BadJwtException("Invalid test token"));
     }
 
     @AfterAll
     static void stopUpstream() {
         upstream.stop(0);
-    }
-
-    @BeforeEach
-    void resetCapture() {
-        forwardedPath.set(null);
-        forwardedAuthorization.set(null);
-        forwardedBody.set(null);
     }
 
     @Test
@@ -81,6 +105,7 @@ class GatewayRouteIntegrationTests {
                         gatewayUrl("/api/products/product-1/passport?includeHistory=true")))
                 .header("Authorization", "Bearer customer-test-token")
                 .header("Content-Type", "application/json")
+                .header("X-Request-ID", "r1-test-001")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
 
@@ -89,22 +114,63 @@ class GatewayRouteIntegrationTests {
         assertThat(forwardedPath.get()).isEqualTo("/api/products/product-1/passport?includeHistory=true");
         assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
         assertThat(forwardedBody.get()).isEqualTo(body);
+        assertThat(response.headers().firstValue("X-Request-ID")).contains("r1-test-001");
     }
 
     @Test
-    void forwardsIdentityOAuth2JwksPath() {
+    void rejectsProtectedRoutesWithoutBearerToken() {
         HttpResponse<String> response = send(HttpRequest.newBuilder(
-                URI.create(gatewayUrl("/oauth2/jwks"))).GET().build());
-        assertThat(response.statusCode()).isEqualTo(200);
+            URI.create(gatewayUrl("/api/products"))).GET().build());
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.body()).contains("\"error\":\"UNAUTHORIZED\"");
+        assertThat(response.headers().firstValue("X-Request-ID")).isPresent();
+        assertThat(forwardedPath.get()).isNull();
+    }
+
+    @Test
+    void rejectsInvalidBearerToken() {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(gatewayUrl("/api/products")))
+            .header("Authorization", "Bearer invalid-token").GET().build();
+        HttpResponse<String> response = send(request);
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.body()).contains("UNAUTHORIZED");
+        assertThat(forwardedPath.get()).isNull();
+    }
+
+    @Test
+    void permitsPublicIdentityRegistrationAndOAuthEndpoints() {
+        HttpResponse<String> registration = send(HttpRequest.newBuilder(
+            URI.create(gatewayUrl("/api/v1/identity/register")))
+            .POST(HttpRequest.BodyPublishers.ofString("{}")).build());
+        assertThat(registration.statusCode()).isEqualTo(200);
+        assertThat(forwardedPath.get()).isEqualTo("/api/v1/identity/register");
+
+        forwardedPath.set(null);
+        HttpResponse<String> jwks = send(HttpRequest.newBuilder(
+            URI.create(gatewayUrl("/oauth2/jwks"))).GET().build());
+        assertThat(jwks.statusCode()).isEqualTo(200);
         assertThat(forwardedPath.get()).isEqualTo("/oauth2/jwks");
     }
 
     @Test
-    void allowsConfiguredFrontendCorsPreflight() {
+    void forwardsNotificationRequestsAndCustomerAuthorization() {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(
+                gatewayUrl("/api/v1/notifications?limit=5")))
+            .header("Authorization", "Bearer customer-test-token")
+            .GET().build();
+
+        HttpResponse<String> response = send(request);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(forwardedPath.get()).isEqualTo("/api/v1/notifications?limit=5");
+        assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
+    }
+
+    @Test
+    void allowsConfiguredFrontendCorsPreflightWithoutForwarding() {
         HttpRequest request = HttpRequest.newBuilder(URI.create(gatewayUrl("/api/products")))
                 .header("Origin", "http://localhost:5173")
                 .header("Access-Control-Request-Method", "POST")
-                .header("Access-Control-Request-Headers", "authorization,content-type")
+                .header("Access-Control-Request-Headers", "authorization,content-type,x-request-id")
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
                 .build();
         HttpResponse<String> response = send(request);
@@ -115,11 +181,30 @@ class GatewayRouteIntegrationTests {
     }
 
     @Test
+    void rejectsUnconfiguredCorsOrigin() {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(gatewayUrl("/api/products")))
+            .header("Origin", "https://attacker.example")
+            .header("Access-Control-Request-Method", "POST")
+            .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
+        HttpResponse<String> response = send(request);
+        assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).isEmpty();
+        assertThat(forwardedPath.get()).isNull();
+    }
+
+    @Test
     void doesNotExposeInternalAiServiceRoutes() {
         HttpResponse<String> response = send(HttpRequest.newBuilder(
                 URI.create(gatewayUrl("/api/v1/lifecycle-explanations"))).GET().build());
         assertThat(response.statusCode()).isEqualTo(404);
         assertThat(forwardedPath.get()).isNull();
+    }
+
+    @Test
+    void exposesGatewayHealthEndpoint() {
+        HttpResponse<String> response = send(HttpRequest.newBuilder(
+            URI.create(gatewayUrl("/actuator/health"))).GET().build());
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("\"status\":\"UP\"");
     }
 
     private HttpResponse<String> send(HttpRequest request) {
