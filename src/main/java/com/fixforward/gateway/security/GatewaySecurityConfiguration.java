@@ -57,6 +57,7 @@ public class GatewaySecurityConfiguration {
                     "/v3/api-docs/**").permitAll()
                 .anyRequest().authenticated())
             .oauth2ResourceServer(oauth2 -> oauth2
+                .authenticationEntryPoint(authenticationEntryPoint)
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(gatewayJwtAuthenticationConverter)))
             .exceptionHandling(exceptions -> exceptions
                 .authenticationEntryPoint(authenticationEntryPoint)
