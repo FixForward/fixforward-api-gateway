@@ -1,8 +1,8 @@
 package com.fixforward.gateway.config;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions;
 import org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions;
+import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.function.RequestPredicate;
@@ -15,7 +15,7 @@ import static org.springframework.web.servlet.function.RequestPredicates.path;
 /**
  * Public customer API routes. The gateway preserves the original path,
  * query string, request body and Authorization header. Each downstream
- * service remains responsible for JWT validation and resource ownership.
+ * service independently validates tokens and enforces resource ownership.
  */
 @Configuration
 public class GatewayRouteConfiguration {
@@ -27,7 +27,8 @@ public class GatewayRouteConfiguration {
             @Value("${fixforward.routes.document}") String document,
             @Value("${fixforward.routes.repair}") String repair,
             @Value("${fixforward.routes.quotation}") String quotation,
-            @Value("${fixforward.routes.lifecycle}") String lifecycle) {
+            @Value("${fixforward.routes.lifecycle}") String lifecycle,
+            @Value("${fixforward.routes.notification}") String notification) {
 
         var http = HandlerFunctions.http();
 
@@ -54,6 +55,10 @@ public class GatewayRouteConfiguration {
             .and(route("lifecycle-service")
                 .route(paths("/api/v1/lifecycle-assessments", "/api/v1/lifecycle-assessments/**"), http)
                 .before(BeforeFilterFunctions.uri(lifecycle))
+                .build())
+            .and(route("notification-service")
+                .route(paths("/api/v1/notifications", "/api/v1/notifications/**"), http)
+                .before(BeforeFilterFunctions.uri(notification))
                 .build());
     }
 
