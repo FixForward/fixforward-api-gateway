@@ -194,7 +194,8 @@ class GatewayRouteIntegrationTests {
     @Test
     void doesNotExposeInternalAiServiceRoutes() {
         HttpResponse<String> response = send(HttpRequest.newBuilder(
-                URI.create(gatewayUrl("/api/v1/lifecycle-explanations"))).GET().build());
+                URI.create(gatewayUrl("/api/v1/lifecycle-explanations")))
+                .header("Authorization", "Bearer customer-test-token").GET().build());
         assertThat(response.statusCode()).isEqualTo(404);
         assertThat(forwardedPath.get()).isNull();
     }
