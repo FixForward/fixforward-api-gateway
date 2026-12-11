@@ -69,6 +69,8 @@ In Docker or a cluster, set downstream URLs to service DNS names and container p
 
 ## Health and operations
 
+R1 verification workflow is triggered on pushes to this branch and pull requests targeting `main`.
+
 - `GET /actuator/health` – liveness of the Gateway process.
 - `GET /actuator/health/liveness` – process liveness probe.
 - `GET /actuator/health/readiness` – readiness probe.
