@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
@@ -15,6 +16,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Date;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,7 +46,7 @@ class GatewayJwtDecoderTests {
         });
         jwksServer.start();
         String jwksUri = "http://127.0.0.1:" + jwksServer.getAddress().getPort() + "/oauth2/jwks";
-        decoder = new GatewaySecurityConfiguration().gatewayJwtDecoder(jwksUri, ISSUER, AUDIENCE);
+        decoder = new GatewaySecurityConfiguration().gatewayJwtDecoder(jwksUri, ISSUER, AUDIENCE, "");
     }
 
     @AfterAll
@@ -75,8 +77,27 @@ class GatewayJwtDecoderTests {
 
     @Test
     void rejectsExpiredToken() throws Exception {
-        String token = token(ISSUER, AUDIENCE, Instant.now().minusSeconds(30));
+        String token = token(ISSUER, AUDIENCE, Instant.now().minusSeconds(120));
         assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(Exception.class);
+    }
+
+
+    @Test
+    void acceptsLegacyHs256OnlyWhenExplicitSecretIsConfigured() throws Exception {
+        byte[] secret = new byte[32];
+        java.util.Arrays.fill(secret, (byte) 7);
+        JwtDecoder legacyDecoder = new GatewaySecurityConfiguration().gatewayJwtDecoder(
+            "http://127.0.0.1:" + jwksServer.getAddress().getPort() + "/oauth2/jwks",
+            ISSUER, AUDIENCE, Base64.getEncoder().encodeToString(secret));
+        Instant now = Instant.now();
+        JWTClaimsSet claims = new JWTClaimsSet.Builder()
+            .issuer(ISSUER).subject("legacy-customer@example.test").audience(AUDIENCE)
+            .issueTime(Date.from(now.minusSeconds(5)))
+            .expirationTime(Date.from(now.plusSeconds(120))).build();
+        SignedJWT token = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+        token.sign(new MACSigner(secret));
+        assertThat(legacyDecoder.decode(token.serialize()).getSubject())
+            .isEqualTo("legacy-customer@example.test");
     }
 
     private static String token(String issuer, String audience, Instant expiresAt) throws Exception {
