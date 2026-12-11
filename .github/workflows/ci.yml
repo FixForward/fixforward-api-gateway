@@ -30,13 +30,11 @@ jobs:
       - name: Build Gateway container
         run: docker build --pull --tag fixforward-api-gateway:ci .
       - name: Start Gateway container
+        shell: powershell
         run: |
-          docker run --detach --rm --name fixforward-api-gateway-ci \
-            --publish 18086:8086 \
-            --env GATEWAY_PORT=8086 \
-            fixforward-api-gateway:ci
+          docker run --detach --rm --name fixforward-api-gateway-ci --publish 18086:8086 --env GATEWAY_PORT=8086 fixforward-api-gateway:ci
       - name: Verify container health endpoint
-        shell: pwsh
+        shell: powershell
         run: |
           $healthy = $false
           for ($attempt = 0; $attempt -lt 30; $attempt++) {
@@ -56,5 +54,5 @@ jobs:
           }
       - name: Stop Gateway container
         if: always()
-        shell: pwsh
-        run: docker stop fixforward-api-gateway-ci || true
+        shell: powershell
+        run: docker stop fixforward-api-gateway-ci 2>$null; exit 0
