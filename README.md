@@ -34,12 +34,12 @@ If legacy HS256 is not in use, leave `GATEWAY_JWT_HS256_SECRET` unset. Do not sh
 
 - Stateless JWT authentication; no server-side sessions.
 - Request correlation through `X-Request-ID`. A valid caller-supplied ID is preserved; invalid/missing values are replaced with a generated UUID.
-- Per-instance token-bucket rate limiting, keyed by authenticated subject or remote IP for anonymous requests. Defaults: 120-request burst capacity and 2 tokens/second refill.
+- Per-instance token-bucket rate limiting, keyed by the servlet remote IP address before authentication. Defaults: 120-request burst capacity and 2 tokens/second refill.
 - Rate-limit responses use HTTP 429 and `Retry-After`.
 - Authentication and authorization errors use a consistent JSON shape with timestamp, status, error code, message, path and request ID.
 - Unmatched public routes return 404. Downstream connection failures return 502 without exposing internal exception details.
 
-The built-in rate limiter is local to one Gateway instance. For a multi-replica production deployment requiring a shared global quota, configure a central API-management/edge rate limiter or a shared distributed limiter.
+The built-in rate limiter is local to one Gateway instance. The filter intentionally does not trust X-Forwarded-For. Configure a trusted reverse proxy to sanitise client-IP forwarding, or use a central API-management/edge rate limiter for multi-replica global quotas.
 
 ## CORS
 
