@@ -11,8 +11,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -21,7 +19,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * management rate limiter for globally coordinated limits across replicas.
  */
 @Component
-@Order(Ordered.LOWEST_PRECEDENCE - 10)
+@Order(Ordered.HIGHEST_PRECEDENCE + 30)
 public class GatewayRateLimitFilter extends OncePerRequestFilter {
 
     private static final int MAX_BUCKETS = 10_000;
@@ -86,11 +84,8 @@ public class GatewayRateLimitFilter extends OncePerRequestFilter {
     }
 
     private String rateLimitKey(HttpServletRequest request) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.isAuthenticated()
-                && authentication.getName() != null && !authentication.getName().equals("anonymousUser")) {
-            return "user:" + authentication.getName();
-        }
+        // Run before authentication so invalid-token and login attempts are
+        // covered too. Never trust X-Forwarded-For without a trusted proxy.
         return "ip:" + request.getRemoteAddr();
     }
 
