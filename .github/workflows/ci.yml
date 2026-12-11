@@ -32,7 +32,7 @@ jobs:
       - name: Start Gateway container
         shell: powershell
         run: |
-          docker run --detach --rm --name fixforward-api-gateway-ci --publish 18086:8086 --env GATEWAY_PORT=8086 fixforward-api-gateway:ci
+          docker run --detach --name fixforward-api-gateway-ci --publish 18086:8086 --env GATEWAY_PORT=8086 fixforward-api-gateway:ci
       - name: Verify container health endpoint
         shell: powershell
         run: |
@@ -53,4 +53,4 @@ jobs:
       - name: Stop Gateway container
         if: always()
         shell: powershell
-        run: docker stop fixforward-api-gateway-ci 2>$null; exit 0
+        run: docker rm --force fixforward-api-gateway-ci 2>$null; exit 0
