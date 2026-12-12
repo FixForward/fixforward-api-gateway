@@ -45,6 +45,10 @@ public class GatewayIdentityHeaderResolver {
         Set<String> roles = jwtAuthentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .filter(role -> role != null && !role.isBlank())
+                // Spring Security may add non-role authorities (for example FACTOR_BEARER).
+                // Only propagate actual application roles to downstream services.
+                .filter(role -> role.startsWith("ROLE_")
+                        || Set.of("CUSTOMER", "TECHNICIAN", "PROVIDER", "ADMIN").contains(role))
                 .collect(Collectors.toUnmodifiableSet());
 
         headers.set(USER_ID, userId);
