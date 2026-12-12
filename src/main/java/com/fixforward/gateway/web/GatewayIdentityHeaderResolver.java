@@ -54,11 +54,15 @@ public class GatewayIdentityHeaderResolver {
         if (hasRole(roles, "CUSTOMER")) {
             headers.set(CUSTOMER_ID, userId);
         }
-        if (hasRole(roles, "TECHNICIAN")) {
-            headers.set(TECHNICIAN_ID, userId);
+        // Provider/technician entity IDs are not interchangeable with the Identity userId.
+        // Only forward these entity identifiers when Identity explicitly includes the linked claim.
+        String technicianId = jwtAuthentication.getToken().getClaimAsString("technicianId");
+        if (hasRole(roles, "TECHNICIAN") && technicianId != null && !technicianId.isBlank()) {
+            headers.set(TECHNICIAN_ID, technicianId);
         }
-        if (hasRole(roles, "PROVIDER")) {
-            headers.set(PROVIDER_ID, userId);
+        String providerId = jwtAuthentication.getToken().getClaimAsString("providerId");
+        if (hasRole(roles, "PROVIDER") && providerId != null && !providerId.isBlank()) {
+            headers.set(PROVIDER_ID, providerId);
         }
         if (hasRole(roles, "ADMIN")) {
             headers.set(ADMIN_ID, userId);
