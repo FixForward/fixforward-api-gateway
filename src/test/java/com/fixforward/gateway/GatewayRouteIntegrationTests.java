@@ -157,7 +157,7 @@ class GatewayRouteIntegrationTests {
         assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
         assertThat(forwardedBody.get()).isEqualTo(body);
         assertThat(forwardedUserId.get()).isEqualTo("customer-1");
-        assertThat(forwardedCustomerId.get()).isNull();
+        assertThat(forwardedCustomerId.get()).isEqualTo("customer-1");
         assertThat(forwardedTechnicianId.get()).isNull();
         assertThat(forwardedRoles.get()).isEqualTo("ROLE_CUSTOMER");
         assertThat(response.headers().firstValue("X-Request-ID")).contains("r1-test-001");
@@ -220,10 +220,11 @@ class GatewayRouteIntegrationTests {
     void permitsPublicIdentityRegistrationAndOAuthEndpoints() {
         HttpResponse<String> registration = send(HttpRequest.newBuilder(
             URI.create(gatewayUrl("/api/v1/identity/register")))
+            .header("X-Authenticated-Customer-Id", "spoofed-customer")
             .POST(HttpRequest.BodyPublishers.ofString("{}")).build());
         assertThat(registration.statusCode()).isEqualTo(200);
         assertThat(forwardedPath.get()).isEqualTo("/api/v1/identity/register");
-        assertThat(forwardedCustomerId.get()).isEqualTo("customer-1");
+        assertThat(forwardedCustomerId.get()).isNull();
 
         forwardedPath.set(null);
         HttpResponse<String> jwks = send(HttpRequest.newBuilder(
