@@ -13,6 +13,9 @@ The API Gateway is the public HTTP entry point for FixForward customer and notif
 | `/api/v1/quotations`, `/api/v1/quotations/**` | Quotation Service |
 | `/api/v1/lifecycle-assessments`, `/api/v1/lifecycle-assessments/**` | Lifecycle Service |
 | `/api/v1/notifications`, `/api/v1/notifications/**` | Notification Service |
+| `/api/providers`, `/api/providers/**` | Provider Service |
+| `/api/v1/matching/**` | Matching Service |
+| `/api/v1/bookings`, `/api/v1/bookings/**`, `/api/v1/repair-jobs/**` | Booking and Job Service |
 
 AI Service internal endpoints are not exposed as public Gateway routes.
 
@@ -27,6 +30,8 @@ The Gateway is a stateless OAuth2 Resource Server. It validates JWT signature, e
 - Legacy HS256 customer tokens are accepted only when `GATEWAY_JWT_HS256_SECRET` is explicitly configured as the Base64-encoded Identity HS256 verification key (minimum 32 decoded bytes). The secret must be injected from a secret manager and must never be committed.
 - Public exceptions are limited to registration, login, OAuth2/JWKS discovery, health, and API documentation endpoints.
 - The Gateway forwards the original Bearer token unchanged. Each downstream service must still validate the token and enforce resource ownership; Gateway authentication is an additional perimeter check, not a replacement.
+- After authentication, the Gateway removes any client-supplied `X-Authenticated-*` identity headers and rebuilds them from verified JWT claims. `X-Authenticated-User-Id` is derived from `userId` (falling back to `sub`); `X-Authenticated-Customer-Id` is set only for `ROLE_CUSTOMER`.
+- Provider and technician entity IDs are not assumed to equal the Identity user ID. `X-Authenticated-Provider-Id` and `X-Authenticated-Technician-Id` are forwarded only when the JWT explicitly contains the corresponding `providerId` or `technicianId` claim. The current Identity JWT implementation emits `userId` and `roles`, but does not yet emit those linked entity claims; those identity-link contracts remain an integration dependency.
 
 If legacy HS256 is not in use, leave `GATEWAY_JWT_HS256_SECRET` unset. Do not share an HS256 secret with the Gateway unless the deployment security owner explicitly accepts the additional trust boundary created by that shared secret.
 
@@ -57,6 +62,9 @@ Browser CORS is restricted to `FRONTEND_ALLOWED_ORIGINS`, defaulting to `http://
 | `QUOTATION_SERVICE_URL` | `http://localhost:8085` | Quotation destination |
 | `LIFECYCLE_SERVICE_URL` | `http://localhost:8087` | Lifecycle destination |
 | `NOTIFICATION_SERVICE_URL` | `http://localhost:8088` | Notification destination |
+| `PROVIDER_SERVICE_URL` | `http://provider-service:8080` | Provider destination |
+| `MATCHING_SERVICE_URL` | `http://matching-service:8080` | Matching customer-results destination |
+| `BOOKING_JOB_SERVICE_URL` | `http://booking-service:8086` | Booking and Job destination |
 | `IDENTITY_JWKS_URI` | `http://localhost:8080/oauth2/jwks` | Identity public key set |
 | `JWT_ISSUER` | `http://localhost:8080` | Required JWT issuer |
 | `JWT_AUDIENCE` | `fixforward-api` | Required JWT audience |
@@ -93,6 +101,6 @@ docker build -t fixforward-api-gateway:local .
 docker run --rm -p 8086:8086 fixforward-api-gateway:local
 ```
 
-The test suite includes HTTP route forwarding (path, query, body and Authorization preservation), public identity route behavior, protected-route authentication, invalid-token rejection, CORS allow/deny, internal-route exclusion, health checks, RS256 issuer/audience/expiry validation, optional legacy HS256 validation and rate-limit behavior.
+The test suite includes HTTP route forwarding for Product, Provider, Matching and Booking/Job APIs (path, query, body and Authorization preservation), trusted identity-header replacement and role scoping, protection against spoofed customer/technician headers, public identity route behavior, protected-route authentication, invalid-token rejection, CORS allow/deny, internal-route exclusion, health checks, RS256 issuer/audience/expiry validation, optional legacy HS256 validation and rate-limit behavior.
 
 GitHub Actions runs Maven verification, builds the Docker image on a Linux runner and starts the container to verify its health endpoint. This repository configures build and CI; it does not publish images or perform deployment/hosting.
