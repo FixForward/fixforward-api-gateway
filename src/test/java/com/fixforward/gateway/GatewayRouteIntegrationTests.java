@@ -105,6 +105,17 @@ class GatewayRouteIntegrationTests {
             .claim("userId", "customer-1")
             .build();
         when(jwtDecoder.decode("customer-test-token")).thenReturn(validJwt);
+        Jwt providerJwt = Jwt.withTokenValue("provider-test-token")
+            .header("alg", "RS256")
+            .subject("provider@example.com")
+            .issuer("http://localhost:8080")
+            .audience(List.of("fixforward-api"))
+            .issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(300))
+            .claim("roles", List.of("ROLE_PROVIDER"))
+            .claim("userId", "provider-user-1")
+            .build();
+        when(jwtDecoder.decode("provider-test-token")).thenReturn(providerJwt);
         Jwt technicianJwt = Jwt.withTokenValue("technician-test-token")
             .header("alg", "RS256")
             .subject("technician@example.com")
@@ -262,6 +273,22 @@ class GatewayRouteIntegrationTests {
                 .GET().build());
         assertThat(matching.statusCode()).isEqualTo(200);
         assertThat(forwardedPath.get()).isEqualTo("/api/v1/matching/repair-requests/repair-1");
+    }
+
+    @Test
+    void routesProviderMatchingInboxAndPreservesAuthenticatedProviderRole() {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(
+                gatewayUrl("/api/v1/provider/matching/repair-requests")))
+                .header("Authorization", "Bearer provider-test-token")
+                .header("X-Authenticated-Provider-Id", "spoofed-provider")
+                .GET().build();
+
+        HttpResponse<String> response = send(request);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(forwardedPath.get()).isEqualTo("/api/v1/provider/matching/repair-requests");
+        assertThat(forwardedAuthorization.get()).isEqualTo("Bearer provider-test-token");
+        assertThat(forwardedUserId.get()).isEqualTo("provider-user-1");
+        assertThat(forwardedRoles.get()).isEqualTo("ROLE_PROVIDER");
     }
 
     @Test
