@@ -80,6 +80,9 @@ class GatewayRouteIntegrationTests {
         registry.add("fixforward.routes.quotation", () -> destination);
         registry.add("fixforward.routes.lifecycle", () -> destination);
         registry.add("fixforward.routes.notification", () -> destination);
+        registry.add("fixforward.routes.provider", () -> destination);
+        registry.add("fixforward.routes.matching", () -> destination);
+        registry.add("fixforward.routes.booking", () -> destination);
     }
 
     @BeforeEach
@@ -212,6 +215,38 @@ class GatewayRouteIntegrationTests {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(forwardedPath.get()).isEqualTo("/api/v1/notifications?limit=5");
         assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
+    }
+
+    @Test
+    void routesProviderAndMatchingCustomerApis() {
+        HttpResponse<String> provider = send(HttpRequest.newBuilder(
+                URI.create(gatewayUrl("/api/providers/me")))
+                .header("Authorization", "Bearer customer-test-token")
+                .GET().build());
+        assertThat(provider.statusCode()).isEqualTo(200);
+        assertThat(forwardedPath.get()).isEqualTo("/api/providers/me");
+
+        forwardedPath.set(null);
+        HttpResponse<String> matching = send(HttpRequest.newBuilder(
+                URI.create(gatewayUrl("/api/v1/matching/repair-requests/repair-1")))
+                .header("Authorization", "Bearer customer-test-token")
+                .GET().build());
+        assertThat(matching.statusCode()).isEqualTo(200);
+        assertThat(forwardedPath.get()).isEqualTo("/api/v1/matching/repair-requests/repair-1");
+    }
+
+    @Test
+    void routesBookingAndRepairJobApisWithTrustedCustomerIdentity() {
+        HttpResponse<String> response = send(HttpRequest.newBuilder(
+                URI.create(gatewayUrl("/api/v1/repair-jobs/job-1/completion-report")))
+                .header("Authorization", "Bearer customer-test-token")
+                .header("X-Authenticated-Customer-Id", "spoofed-customer")
+                .GET().build());
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(forwardedPath.get()).isEqualTo("/api/v1/repair-jobs/job-1/completion-report");
+        assertThat(forwardedCustomerId.get()).isEqualTo("customer-1");
+        assertThat(forwardedUserId.get()).isEqualTo("customer-1");
     }
 
     @Test
