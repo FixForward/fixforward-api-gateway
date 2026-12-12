@@ -29,12 +29,48 @@ jobs:
           cache: maven
       - name: Verify Gateway build and tests
         run: mvn --batch-mode --no-transfer-progress clean verify
+      - name: Ensure Docker Desktop Linux engine is running
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $engineReady = $false
+          & docker info --format '{{.ServerVersion}}' 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) { $engineReady = $true }
+          if (-not $engineReady) {
+            $service = Get-Service -Name 'com.docker.service' -ErrorAction SilentlyContinue
+            if ($service -and $service.Status -ne 'Running') {
+              try { Start-Service -Name 'com.docker.service' -ErrorAction Stop } catch {
+                Write-Warning "Could not start Docker Desktop service automatically: $_"
+              }
+            }
+            $desktopCandidates = @(
+              "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe",
+              "$env:LOCALAPPDATA\Programs\Docker\Docker\Docker Desktop.exe"
+            )
+            $desktop = $desktopCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if ($desktop) {
+              try { Start-Process -FilePath $desktop } catch {
+                Write-Warning "Could not launch Docker Desktop automatically: $_"
+              }
+            }
+            for ($attempt = 0; $attempt -lt 90; $attempt++) {
+              & docker info --format '{{.ServerVersion}}' 2>&1 | Out-Null
+              if ($LASTEXITCODE -eq 0) { $engineReady = $true; break }
+              Start-Sleep -Seconds 2
+            }
+          }
+          if (-not $engineReady) {
+            & docker context ls
+            throw 'Docker Desktop Linux engine is unavailable. Start the Docker-enabled self-hosted Windows runner or install Docker Desktop system-wide.'
+          }
+          docker version
+
       - name: Build Gateway container
         run: docker build --pull --tag fixforward-api-gateway:ci .
       - name: Start Gateway container
         shell: powershell
         run: |
-          docker run --detach --name "$env:CONTAINER_NAME" --publish 0:8086 --env GATEWAY_PORT=8086 fixforward-api-gateway:ci
+          docker run --detach --name "$env:CONTAINER_NAME" --publish "127.0.0.1::8086" --env GATEWAY_PORT=8086 fixforward-api-gateway:ci
       - name: Verify container health endpoint
         shell: powershell
         run: |
@@ -53,6 +89,10 @@ jobs:
           if (-not $healthy) {
             docker logs "$env:CONTAINER_NAME"
             exit 1
+          }
+          $uid = docker exec "$env:CONTAINER_NAME" id -u
+          if ($LASTEXITCODE -ne 0 -or $uid.Trim() -ne '10001') {
+            throw "Gateway container must run as non-root uid 10001; actual uid was '$uid'."
           }
       - name: Stop Gateway container
         if: always()
