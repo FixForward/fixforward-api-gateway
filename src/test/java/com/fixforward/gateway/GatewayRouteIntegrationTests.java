@@ -223,6 +223,7 @@ class GatewayRouteIntegrationTests {
             .POST(HttpRequest.BodyPublishers.ofString("{}")).build());
         assertThat(registration.statusCode()).isEqualTo(200);
         assertThat(forwardedPath.get()).isEqualTo("/api/v1/identity/register");
+        assertThat(forwardedCustomerId.get()).isEqualTo("customer-1");
 
         forwardedPath.set(null);
         HttpResponse<String> jwks = send(HttpRequest.newBuilder(
