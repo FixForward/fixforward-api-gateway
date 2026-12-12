@@ -78,7 +78,7 @@ public class GatewayRouteConfiguration {
                 .filter(identityHeaderFilter)
                 .build())
             .and(route("matching-service")
-                .route(path("/api/v1/matching/**"), http)
+                .route(path("/api/v1/matching/**").or(path("/api/v1/provider/matching/**")), http)
                 .before(BeforeFilterFunctions.uri(matching))
                 .filter(identityHeaderFilter)
                 .build())
