@@ -30,6 +30,9 @@ public class GatewayRouteConfiguration {
             @Value("${fixforward.routes.quotation}") String quotation,
             @Value("${fixforward.routes.lifecycle}") String lifecycle,
             @Value("${fixforward.routes.notification}") String notification,
+            @Value("${fixforward.routes.provider}") String provider,
+            @Value("${fixforward.routes.matching}") String matching,
+            @Value("${fixforward.routes.booking}") String booking,
             GatewayIdentityHeaderFilter identityHeaderFilter) {
 
         var http = HandlerFunctions.http();
@@ -68,7 +71,24 @@ public class GatewayRouteConfiguration {
                 .route(paths("/api/v1/notifications", "/api/v1/notifications/**"), http)
                 .before(BeforeFilterFunctions.uri(notification))
                 .filter(identityHeaderFilter)
-                .build());
+                .build())
+            .and(route("provider-service")
+                .route(paths("/api/providers", "/api/providers/**"), http)
+                .before(BeforeFilterFunctions.uri(provider))
+                .filter(identityHeaderFilter)
+                .build())
+            .and(route("matching-service")
+                .route(path("/api/v1/matching/**"), http)
+                .before(BeforeFilterFunctions.uri(matching))
+                .filter(identityHeaderFilter)
+                .build())
+            .and(route("booking-job-service")
+                .route(paths("/api/v1/bookings", "/api/v1/bookings/**")
+                    .or(paths("/api/v1/repair-jobs", "/api/v1/repair-jobs/**")), http)
+                .before(BeforeFilterFunctions.uri(booking))
+                .filter(identityHeaderFilter)
+                .build())
+;
     }
 
     private RequestPredicate paths(String root, String descendants) {
