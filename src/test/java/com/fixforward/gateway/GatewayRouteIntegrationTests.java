@@ -113,9 +113,21 @@ class GatewayRouteIntegrationTests {
             .issuedAt(Instant.now())
             .expiresAt(Instant.now().plusSeconds(300))
             .claim("roles", List.of("ROLE_TECHNICIAN"))
-            .claim("userId", "technician-1")
+            .claim("userId", "technician-user-1")
+            .claim("technicianId", "technician-entity-1")
             .build();
         when(jwtDecoder.decode("technician-test-token")).thenReturn(technicianJwt);
+        Jwt unlinkedTechnicianJwt = Jwt.withTokenValue("technician-unlinked-test-token")
+            .header("alg", "RS256")
+            .subject("unlinked-technician@example.com")
+            .issuer("http://localhost:8080")
+            .audience(List.of("fixforward-api"))
+            .issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(300))
+            .claim("roles", List.of("ROLE_TECHNICIAN"))
+            .claim("userId", "technician-user-2")
+            .build();
+        when(jwtDecoder.decode("technician-unlinked-test-token")).thenReturn(unlinkedTechnicianJwt);
         when(jwtDecoder.decode("invalid-token")).thenThrow(new BadJwtException("Invalid test token"));
     }
 
@@ -163,10 +175,25 @@ class GatewayRouteIntegrationTests {
 
         HttpResponse<String> response = send(request);
         assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(forwardedUserId.get()).isEqualTo("technician-1");
-        assertThat(forwardedTechnicianId.get()).isEqualTo("technician-1");
+        assertThat(forwardedUserId.get()).isEqualTo("technician-user-1");
+        assertThat(forwardedTechnicianId.get()).isEqualTo("technician-entity-1");
         assertThat(forwardedCustomerId.get()).isNull();
         assertThat(forwardedRoles.get()).isEqualTo("ROLE_TECHNICIAN");
+    }
+
+    @Test
+    void doesNotTreatIdentityUserIdAsTechnicianEntityIdWhenNoLinkClaimExists() {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(
+                        gatewayUrl("/api/v1/repair-requests/repair-1")))
+                .header("Authorization", "Bearer technician-unlinked-test-token")
+                .header("X-Authenticated-Technician-Id", "spoofed-technician")
+                .GET()
+                .build();
+
+        HttpResponse<String> response = send(request);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(forwardedUserId.get()).isEqualTo("technician-user-2");
+        assertThat(forwardedTechnicianId.get()).isNull();
     }
 
     @Test
