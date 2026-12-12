@@ -157,7 +157,7 @@ class GatewayRouteIntegrationTests {
         assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
         assertThat(forwardedBody.get()).isEqualTo(body);
         assertThat(forwardedUserId.get()).isEqualTo("customer-1");
-        assertThat(forwardedCustomerId.get()).isEqualTo("customer-1");
+        assertThat(forwardedCustomerId.get()).isNull();
         assertThat(forwardedTechnicianId.get()).isNull();
         assertThat(forwardedRoles.get()).isEqualTo("ROLE_CUSTOMER");
         assertThat(response.headers().firstValue("X-Request-ID")).contains("r1-test-001");
