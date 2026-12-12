@@ -32,6 +32,10 @@ class GatewayRouteIntegrationTests {
     private static final AtomicReference<String> forwardedPath = new AtomicReference<>();
     private static final AtomicReference<String> forwardedAuthorization = new AtomicReference<>();
     private static final AtomicReference<String> forwardedBody = new AtomicReference<>();
+    private static final AtomicReference<String> forwardedUserId = new AtomicReference<>();
+    private static final AtomicReference<String> forwardedCustomerId = new AtomicReference<>();
+    private static final AtomicReference<String> forwardedTechnicianId = new AtomicReference<>();
+    private static final AtomicReference<String> forwardedRoles = new AtomicReference<>();
     private static final HttpServer upstream;
     private static final int upstreamPort;
 
@@ -42,6 +46,10 @@ class GatewayRouteIntegrationTests {
                 forwardedPath.set(exchange.getRequestURI().toString());
                 forwardedAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
                 forwardedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                forwardedUserId.set(exchange.getRequestHeaders().getFirst("X-Authenticated-User-Id"));
+                forwardedCustomerId.set(exchange.getRequestHeaders().getFirst("X-Authenticated-Customer-Id"));
+                forwardedTechnicianId.set(exchange.getRequestHeaders().getFirst("X-Authenticated-Technician-Id"));
+                forwardedRoles.set(exchange.getRequestHeaders().getFirst("X-Authenticated-Roles"));
                 byte[] response = "{\"status\":\"forwarded\"}".getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, response.length);
@@ -79,6 +87,10 @@ class GatewayRouteIntegrationTests {
         forwardedPath.set(null);
         forwardedAuthorization.set(null);
         forwardedBody.set(null);
+        forwardedUserId.set(null);
+        forwardedCustomerId.set(null);
+        forwardedTechnicianId.set(null);
+        forwardedRoles.set(null);
         Jwt validJwt = Jwt.withTokenValue("customer-test-token")
             .header("alg", "RS256")
             .subject("customer@example.com")
@@ -90,6 +102,17 @@ class GatewayRouteIntegrationTests {
             .claim("userId", "customer-1")
             .build();
         when(jwtDecoder.decode("customer-test-token")).thenReturn(validJwt);
+        Jwt technicianJwt = Jwt.withTokenValue("technician-test-token")
+            .header("alg", "RS256")
+            .subject("technician@example.com")
+            .issuer("http://localhost:8080")
+            .audience(List.of("fixforward-api"))
+            .issuedAt(Instant.now())
+            .expiresAt(Instant.now().plusSeconds(300))
+            .claim("roles", List.of("ROLE_TECHNICIAN"))
+            .claim("userId", "technician-1")
+            .build();
+        when(jwtDecoder.decode("technician-test-token")).thenReturn(technicianJwt);
         when(jwtDecoder.decode("invalid-token")).thenThrow(new BadJwtException("Invalid test token"));
     }
 
@@ -106,6 +129,10 @@ class GatewayRouteIntegrationTests {
                 .header("Authorization", "Bearer customer-test-token")
                 .header("Content-Type", "application/json")
                 .header("X-Request-ID", "r1-test-001")
+                .header("X-Authenticated-Customer-Id", "spoofed-customer")
+                .header("X-Authenticated-Technician-Id", "spoofed-technician")
+                .header("X-Authenticated-User-Id", "spoofed-user")
+                .header("X-Authenticated-Roles", "ROLE_ADMIN")
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
 
@@ -114,7 +141,29 @@ class GatewayRouteIntegrationTests {
         assertThat(forwardedPath.get()).isEqualTo("/api/products/product-1/passport?includeHistory=true");
         assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
         assertThat(forwardedBody.get()).isEqualTo(body);
+        assertThat(forwardedUserId.get()).isEqualTo("customer-1");
+        assertThat(forwardedCustomerId.get()).isEqualTo("customer-1");
+        assertThat(forwardedTechnicianId.get()).isNull();
+        assertThat(forwardedRoles.get()).isEqualTo("ROLE_CUSTOMER");
         assertThat(response.headers().firstValue("X-Request-ID")).contains("r1-test-001");
+    }
+
+    @Test
+    void injectsTechnicianIdentityOnlyFromVerifiedTechnicianJwt() {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(
+                        gatewayUrl("/api/v1/repair-requests/repair-1")))
+                .header("Authorization", "Bearer technician-test-token")
+                .header("X-Authenticated-Technician-Id", "spoofed-technician")
+                .header("X-Authenticated-Customer-Id", "spoofed-customer")
+                .GET()
+                .build();
+
+        HttpResponse<String> response = send(request);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(forwardedUserId.get()).isEqualTo("technician-1");
+        assertThat(forwardedTechnicianId.get()).isEqualTo("technician-1");
+        assertThat(forwardedCustomerId.get()).isNull();
+        assertThat(forwardedRoles.get()).isEqualTo("ROLE_TECHNICIAN");
     }
 
     @Test
