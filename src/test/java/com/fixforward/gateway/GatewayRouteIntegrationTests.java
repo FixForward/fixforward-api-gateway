@@ -83,6 +83,7 @@ class GatewayRouteIntegrationTests {
         registry.add("fixforward.routes.provider", () -> destination);
         registry.add("fixforward.routes.matching", () -> destination);
         registry.add("fixforward.routes.booking", () -> destination);
+        registry.add("fixforward.routes.ai", () -> destination);
     }
 
     @BeforeEach
@@ -329,6 +330,26 @@ class GatewayRouteIntegrationTests {
         HttpResponse<String> response = send(request);
         assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).isEmpty();
         assertThat(forwardedPath.get()).isNull();
+    }
+
+    @Test
+    void routesOwnerScopedCustomerConversationApisToAiService() {
+        String body = "{\\"question\\":\\"How should I maintain my washer?\\"}";
+        HttpRequest request = HttpRequest.newBuilder(URI.create(
+                gatewayUrl("/api/v1/conversations/11111111-1111-1111-1111-111111111111/ask")))
+            .header("Authorization", "Bearer customer-test-token")
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+
+        HttpResponse<String> response = send(request);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(forwardedPath.get()).isEqualTo(
+            "/api/v1/conversations/11111111-1111-1111-1111-111111111111/ask");
+        assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
+        assertThat(forwardedBody.get()).isEqualTo(body);
+        assertThat(forwardedUserId.get()).isEqualTo("customer-1");
+        assertThat(forwardedCustomerId.get()).isEqualTo("customer-1");
     }
 
     @Test
