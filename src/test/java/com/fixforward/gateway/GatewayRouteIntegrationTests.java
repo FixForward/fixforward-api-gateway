@@ -260,7 +260,7 @@ class GatewayRouteIntegrationTests {
 
     @Test
     void routesCustomerConversationRequestsAndPreservesBearerIdentity() {
-        String body = "{\\"question\\":\\"How can I maintain my appliance?\\"}";
+        String body = "{\"question\":\"How can I maintain my appliance?\"}";
         HttpRequest request = HttpRequest.newBuilder(URI.create(
                 gatewayUrl("/api/v1/conversations/11111111-1111-4111-8111-111111111111/ask")))
             .header("Authorization", "Bearer customer-test-token")
