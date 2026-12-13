@@ -334,7 +334,7 @@ class GatewayRouteIntegrationTests {
 
     @Test
     void routesOwnerScopedCustomerConversationApisToAiService() {
-        String body = "{\\"question\\":\\"How should I maintain my washer?\\"}";
+        String body = "{\"question\":\"How should I maintain my washer?\"}";
         HttpRequest request = HttpRequest.newBuilder(URI.create(
                 gatewayUrl("/api/v1/conversations/11111111-1111-1111-1111-111111111111/ask")))
             .header("Authorization", "Bearer customer-test-token")
