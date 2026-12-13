@@ -16,8 +16,9 @@ The API Gateway is the public HTTP entry point for FixForward customer and notif
 | `/api/providers`, `/api/providers/**` | Provider Service |
 | `/api/v1/matching/**` | Matching Service |
 | `/api/v1/bookings`, `/api/v1/bookings/**`, `/api/v1/repair-jobs/**` | Booking and Job Service |
+| `/api/v1/conversations`, `/api/v1/conversations/**` | AI Service (customer-owned conversation memory) |
 
-AI Service internal endpoints are not exposed as public Gateway routes.
+Only the customer-authenticated `/api/v1/conversations/**` API is exposed through the Gateway. AI Service internal/service-token endpoints remain private and are not routed.
 
 ## Authentication and JWT validation
 
@@ -65,6 +66,7 @@ Browser CORS is restricted to `FRONTEND_ALLOWED_ORIGINS`, defaulting to `http://
 | `PROVIDER_SERVICE_URL` | `http://provider-service:8080` | Provider destination |
 | `MATCHING_SERVICE_URL` | `http://matching-service:8080` | Matching customer-results destination |
 | `BOOKING_JOB_SERVICE_URL` | `http://booking-service:8086` | Booking and Job destination |
+| `AI_SERVICE_URL` | `http://localhost:8084` | AI Service customer conversation destination |
 | `IDENTITY_JWKS_URI` | `http://localhost:8080/oauth2/jwks` | Identity public key set |
 | `JWT_ISSUER` | `http://localhost:8080` | Required JWT issuer |
 | `JWT_AUDIENCE` | `fixforward-api` | Required JWT audience |
