@@ -33,6 +33,7 @@ public class GatewayRouteConfiguration {
             @Value("${fixforward.routes.provider}") String provider,
             @Value("${fixforward.routes.matching}") String matching,
             @Value("${fixforward.routes.booking}") String booking,
+            @Value("${fixforward.routes.ai}") String ai,
             GatewayIdentityHeaderFilter identityHeaderFilter) {
 
         var http = HandlerFunctions.http();
@@ -80,6 +81,11 @@ public class GatewayRouteConfiguration {
             .and(route("matching-service")
                 .route(path("/api/v1/matching/**").or(path("/api/v1/provider/matching/**")), http)
                 .before(BeforeFilterFunctions.uri(matching))
+                .filter(identityHeaderFilter)
+                .build())
+            .and(route("ai-conversation-service")
+                .route(paths("/api/v1/conversations", "/api/v1/conversations/**"), http)
+                .before(BeforeFilterFunctions.uri(ai))
                 .filter(identityHeaderFilter)
                 .build())
             .and(route("booking-job-service")
