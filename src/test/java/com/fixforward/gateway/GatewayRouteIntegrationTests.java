@@ -83,6 +83,7 @@ class GatewayRouteIntegrationTests {
         registry.add("fixforward.routes.provider", () -> destination);
         registry.add("fixforward.routes.matching", () -> destination);
         registry.add("fixforward.routes.booking", () -> destination);
+        registry.add("fixforward.routes.ai", () -> destination);
     }
 
     @BeforeEach
@@ -255,6 +256,26 @@ class GatewayRouteIntegrationTests {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(forwardedPath.get()).isEqualTo("/api/v1/notifications?limit=5");
         assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
+    }
+
+    @Test
+    void routesCustomerConversationRequestsAndPreservesBearerIdentity() {
+        String body = "{\\"question\\":\\"How can I maintain my appliance?\\"}";
+        HttpRequest request = HttpRequest.newBuilder(URI.create(
+                gatewayUrl("/api/v1/conversations/11111111-1111-4111-8111-111111111111/ask")))
+            .header("Authorization", "Bearer customer-test-token")
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+
+        HttpResponse<String> response = send(request);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(forwardedPath.get()).isEqualTo("/api/v1/conversations/11111111-1111-4111-8111-111111111111/ask");
+        assertThat(forwardedAuthorization.get()).isEqualTo("Bearer customer-test-token");
+        assertThat(forwardedBody.get()).isEqualTo(body);
+        assertThat(forwardedUserId.get()).isEqualTo("customer-1");
+        assertThat(forwardedCustomerId.get()).isEqualTo("customer-1");
+        assertThat(forwardedRoles.get()).isEqualTo("ROLE_CUSTOMER");
     }
 
     @Test
